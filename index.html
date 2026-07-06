@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Office 练习分支 | Word 与 PPT 互动学习</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell" id="app">
+      <aside class="sidebar" aria-label="课程地图">
+        <div class="brand-row">
+          <div class="brand-mark" aria-hidden="true">
+            <span>W</span>
+            <span>P</span>
+          </div>
+          <div>
+            <p class="eyebrow">Office Quest</p>
+            <h1>Word / PPT 闯关实验室</h1>
+          </div>
+        </div>
+
+        <div class="track-switch" role="tablist" aria-label="选择学习路线">
+          <button class="track-tab" type="button" data-track="word">Word</button>
+          <button class="track-tab" type="button" data-track="ppt">PPT</button>
+        </div>
+
+        <div class="progress-block" aria-live="polite">
+          <div>
+            <span class="progress-label">总进度</span>
+            <strong id="progressText">0 / 10</strong>
+          </div>
+          <div class="progress-bar" aria-hidden="true">
+            <span id="progressFill"></span>
+          </div>
+        </div>
+
+        <nav class="level-list" id="levelList" aria-label="关卡列表"></nav>
+      </aside>
+
+      <main class="stage" aria-label="互动练习区">
+        <header class="stage-topbar">
+          <div>
+            <p class="eyebrow" id="trackLabel">Word 路线</p>
+            <h2 id="levelTitle">加载中</h2>
+          </div>
+          <div class="stage-actions">
+            <button class="icon-command" type="button" id="resetLevel" title="重置当前关卡" aria-label="重置当前关卡">
+              <span aria-hidden="true">↺</span>
+            </button>
+            <button class="icon-command" type="button" id="nextLevel" title="进入下一关" aria-label="进入下一关">
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </header>
+
+        <section class="workspace-band">
+          <div class="workspace-toolbar" id="toolbar" aria-label="Office 风格功能区"></div>
+          <div class="canvas-wrap" id="workspace" aria-live="polite"></div>
+        </section>
+
+        <section class="command-band" aria-label="命令输入">
+          <form id="commandForm" class="command-form">
+            <label for="commandInput">快捷命令</label>
+            <input id="commandInput" name="command" autocomplete="off" placeholder="输入 heading / chart / next / reset" />
+            <button type="submit">运行</button>
+          </form>
+          <div class="history-strip" id="historyLog" aria-label="操作历史"></div>
+        </section>
+      </main>
+
+      <aside class="inspector" aria-label="任务面板">
+        <section class="mission-panel">
+          <p class="eyebrow">当前目标</p>
+          <h2 id="missionTitle">加载中</h2>
+          <p id="missionDesc"></p>
+        </section>
+
+        <section class="check-panel">
+          <div class="panel-heading">
+            <h2>完成条件</h2>
+            <span id="checkCount">0 / 0</span>
+          </div>
+          <ul class="check-list" id="checkList"></ul>
+        </section>
+
+        <section class="tips-panel">
+          <div class="panel-heading">
+            <h2>学习反馈</h2>
+            <span id="statusPill">进行中</span>
+          </div>
+          <div class="score-strip" id="scoreStrip" aria-label="当前关卡评分"></div>
+          <div class="challenge-strip" aria-label="挑战模式">
+            <button type="button" id="challengeToggle">开启挑战</button>
+            <span id="challengeStatus">不限时练习</span>
+          </div>
+          <p id="feedbackText"></p>
+        </section>
+      </aside>
+    </div>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
