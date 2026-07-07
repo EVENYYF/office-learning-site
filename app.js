@@ -161,6 +161,29 @@ const comboHandledTools = {
   ]),
 };
 
+const editableFormatTools = new Set([
+  'title',
+  'heading',
+  'bold',
+  'italic',
+  'underline',
+  'strikethrough',
+  'fontColor',
+  'highlightColor',
+  'clearFormat',
+  'spacing',
+  'lineSpacing',
+  'bullets',
+  'numbers',
+  'indent',
+  'alignLeft',
+  'align',
+  'alignCenter',
+  'alignRight',
+  'contrast',
+  'emphasis',
+]);
+
 const groupLauncherTools = {
   文件: 'open',
   剪贴板: 'paste',
@@ -306,6 +329,9 @@ const visualEffectTools = new Set([
   'title',
   'heading',
   'bold',
+  'italic',
+  'underline',
+  'strikethrough',
   'fontColor',
   'highlightColor',
   'clearFormat',
@@ -716,6 +742,12 @@ const state = {
   inlineGalleryPages: {},
   optionKindRegistry: {},
   optionKindSerial: 0,
+  sidebarCollapsed: false,
+  workspaceFullscreen: false,
+  missionWindowVisible: false,
+  missionWindowPoint: { x: 72, y: 96 },
+  missionWindowDrag: null,
+  operationHintVisible: false,
   completed: new Set(),
   sessions: {},
   history: [],
@@ -732,6 +764,9 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function bindDom() {
+  dom.app = document.querySelector('#app');
+  dom.sidebar = document.querySelector('.sidebar');
+  dom.inspector = document.querySelector('.inspector');
   dom.levelList = document.querySelector('#levelList');
   dom.progressText = document.querySelector('#progressText');
   dom.progressFill = document.querySelector('#progressFill');
@@ -742,10 +777,16 @@ function bindDom() {
   dom.commandForm = document.querySelector('#commandForm');
   dom.commandInput = document.querySelector('#commandInput');
   dom.historyLog = document.querySelector('#historyLog');
+  dom.sidebarToggle = document.querySelector('#sidebarToggle');
+  dom.missionWindowToggle = document.querySelector('#missionWindowToggle');
+  dom.operationHintToggle = document.querySelector('#operationHintToggle');
+  dom.workspaceFullscreen = document.querySelector('#workspaceFullscreen');
+  dom.floatingMission = document.querySelector('#floatingMission');
   dom.resetLevel = document.querySelector('#resetLevel');
   dom.nextLevel = document.querySelector('#nextLevel');
   dom.missionTitle = document.querySelector('#missionTitle');
   dom.missionDesc = document.querySelector('#missionDesc');
+  dom.missionHint = document.querySelector('#missionHint');
   dom.checkCount = document.querySelector('#checkCount');
   dom.checkList = document.querySelector('#checkList');
   dom.statusPill = document.querySelector('#statusPill');
@@ -759,6 +800,84 @@ function bindDom() {
 function bindEvents() {
   dom.trackTabs.forEach((button) => {
     button.addEventListener('click', () => selectTrack(button.dataset.track));
+  });
+
+  dom.sidebarToggle.addEventListener('click', () => {
+    state.sidebarCollapsed = !state.sidebarCollapsed;
+    addHistory(state.sidebarCollapsed ? '界面：收起侧边栏' : '界面：展开侧边栏');
+    persistProgress();
+    render();
+  });
+
+  dom.workspaceFullscreen.addEventListener('click', () => {
+    state.workspaceFullscreen = true;
+    state.sidebarCollapsed = true;
+    state.openMenuTool = null;
+    state.qatMenuVisible = false;
+    state.ribbonDisplayMenuVisible = false;
+    addHistory('界面：编辑区全屏');
+    persistProgress();
+    render();
+  });
+
+  dom.missionWindowToggle.addEventListener('click', () => {
+    state.missionWindowVisible = !state.missionWindowVisible;
+    addHistory(state.missionWindowVisible ? '界面：打开任务浮窗' : '界面：关闭任务浮窗');
+    persistProgress();
+    render();
+  });
+
+  dom.operationHintToggle.addEventListener('click', () => {
+    state.operationHintVisible = !state.operationHintVisible;
+    if (state.operationHintVisible) focusNextRequiredTool();
+    addHistory(state.operationHintVisible ? '提示：高亮下一步操作' : '提示：关闭操作高亮');
+    persistProgress();
+    render();
+  });
+
+  dom.floatingMission.addEventListener('click', (event) => {
+    const closeButton = event.target.closest('[data-floating-mission-close]');
+    if (!closeButton) return;
+    state.missionWindowVisible = false;
+    state.missionWindowDrag = null;
+    addHistory('界面：关闭任务浮窗');
+    persistProgress();
+    render();
+  });
+
+  dom.floatingMission.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('[data-floating-mission-close]')) return;
+    const handle = event.target.closest('[data-floating-mission-handle]');
+    if (!handle) return;
+    event.preventDefault();
+    const rect = dom.floatingMission.getBoundingClientRect();
+    state.missionWindowDrag = {
+      pointerId: event.pointerId,
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+    };
+    dom.floatingMission.setPointerCapture(event.pointerId);
+  });
+
+  dom.floatingMission.addEventListener('pointermove', (event) => {
+    const drag = state.missionWindowDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    const point = clampMissionWindowPoint(event.clientX - drag.offsetX, event.clientY - drag.offsetY);
+    state.missionWindowPoint = point;
+    dom.floatingMission.style.left = `${point.x}px`;
+    dom.floatingMission.style.top = `${point.y}px`;
+  });
+
+  dom.floatingMission.addEventListener('pointerup', (event) => {
+    const drag = state.missionWindowDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    state.missionWindowDrag = null;
+    persistProgress();
+  });
+
+  dom.floatingMission.addEventListener('pointercancel', () => {
+    state.missionWindowDrag = null;
   });
 
   dom.levelList.addEventListener('click', (event) => {
@@ -1120,6 +1239,15 @@ function bindEvents() {
   });
 
   dom.workspace.addEventListener('click', (event) => {
+    const fullscreenClose = event.target.closest('[data-workspace-fullscreen-close]');
+    if (fullscreenClose) {
+      state.workspaceFullscreen = false;
+      addHistory('界面：退出编辑区全屏');
+      persistProgress();
+      render();
+      return;
+    }
+
     const dialogClose = event.target.closest('[data-dialog-close]');
     if (dialogClose) {
       state.ribbonDialog = null;
@@ -1190,6 +1318,12 @@ function bindEvents() {
       return;
     }
 
+    const editTarget = event.target.closest('[data-edit-target]');
+    if (editTarget) {
+      selectEditTarget(editTarget.dataset.editTarget, event);
+      return;
+    }
+
     const workspaceCommand = event.target.closest('[data-tool-id]');
     if (workspaceCommand) {
       toggleAction(workspaceCommand.dataset.toolId);
@@ -1230,6 +1364,18 @@ function bindEvents() {
     if (!command) return;
     if (event.relatedTarget && command.contains(event.relatedTarget)) return;
     hideScreenTip(true);
+  });
+
+  dom.workspace.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const editTarget = event.target.closest('[data-edit-target]');
+    if (!editTarget) return;
+    event.preventDefault();
+    const rect = editTarget.getBoundingClientRect();
+    selectEditTarget(editTarget.dataset.editTarget, {
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top,
+    });
   });
 
   dom.workspace.addEventListener('contextmenu', (event) => {
@@ -1280,6 +1426,14 @@ function bindEvents() {
         state.ribbonDialog = null;
         clearMenuPreview();
         hideScreenTip();
+        persistProgress();
+        render();
+        return;
+      }
+
+      if (state.workspaceFullscreen) {
+        state.workspaceFullscreen = false;
+        addHistory('界面：退出编辑区全屏');
         persistProgress();
         render();
         return;
@@ -1533,6 +1687,10 @@ function restoreProgress() {
     }
     state.qatTools = sanitizeQatTools(saved.qatTools);
     state.qatBelowRibbon = Boolean(saved.qatBelowRibbon);
+    state.sidebarCollapsed = Boolean(saved.sidebarCollapsed);
+    state.missionWindowVisible = Boolean(saved.missionWindowVisible);
+    state.missionWindowPoint = sanitizeMissionWindowPoint(saved.missionWindowPoint);
+    state.operationHintVisible = Boolean(saved.operationHintVisible);
     state.completed = new Set(saved.completed || []);
     state.sessions = saved.sessions || {};
   } catch {
@@ -1560,10 +1718,30 @@ function persistProgress() {
     ribbonCollapsed: state.ribbonCollapsed,
     qatTools: state.qatTools,
     qatBelowRibbon: state.qatBelowRibbon,
+    sidebarCollapsed: state.sidebarCollapsed,
+    missionWindowVisible: state.missionWindowVisible,
+    missionWindowPoint: state.missionWindowPoint,
+    operationHintVisible: state.operationHintVisible,
     completed: [...state.completed],
     sessions: state.sessions,
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+}
+
+function sanitizeMissionWindowPoint(point) {
+  if (!point || typeof point !== 'object') return { x: 72, y: 96 };
+  return clampMissionWindowPoint(Number(point.x), Number(point.y));
+}
+
+function clampMissionWindowPoint(x, y) {
+  const width = Math.min(380, Math.max(300, window.innerWidth - 24));
+  const height = Math.min(520, Math.max(260, window.innerHeight - 24));
+  const maxX = Math.max(12, window.innerWidth - width - 12);
+  const maxY = Math.max(12, window.innerHeight - height - 12);
+  return {
+    x: Math.min(maxX, Math.max(12, Number.isFinite(x) ? x : 72)),
+    y: Math.min(maxY, Math.max(12, Number.isFinite(y) ? y : 96)),
+  };
 }
 
 function sanitizeQatTools(source) {
@@ -1571,6 +1749,41 @@ function sanitizeQatTools(source) {
   const candidates = Array.isArray(source) ? source : defaults;
   const clean = candidates.filter((toolId, index) => tools[toolId] && candidates.indexOf(toolId) === index).slice(0, 6);
   return clean.length ? clean : defaults;
+}
+
+function sanitizeTargetFormats(source) {
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return {};
+  return Object.fromEntries(
+    Object.entries(source).map(([targetId, formats]) => {
+      const clean = Array.isArray(formats)
+        ? formats.filter((toolId, index) => editableFormatTools.has(toolId) && formats.indexOf(toolId) === index)
+        : [];
+      return [targetId, clean];
+    }),
+  );
+}
+
+function nextRequiredTool(level = currentLevel(), active = activeActions(level)) {
+  const next = level.required.find(([toolId]) => !active.has(toolId));
+  if (!next) return null;
+  const [toolId, label] = next;
+  return { toolId, label, location: toolLocation(level.track, toolId) };
+}
+
+function focusNextRequiredTool() {
+  const level = currentLevel();
+  if (challengeJudgmentHidden(level)) return;
+  const next = nextRequiredTool(level);
+  if (!next) return;
+  if (next.location.tabId) state.ribbonTab = next.location.tabId;
+  setRibbonDisplayMode('commands');
+  state.openMenuTool = null;
+  state.qatMenuVisible = false;
+  state.ribbonDisplayMenuVisible = false;
+  state.commandSearchVisible = false;
+  state.commandSearchQuery = '';
+  state.commandSearchIndex = 0;
+  state.commandSearchQueryRecorded = false;
 }
 
 function handleQatMenuAction(option) {
@@ -1612,6 +1825,7 @@ function selectTrack(track) {
   state.commandSearchQuery = '';
   state.commandSearchIndex = 0;
   state.commandSearchQueryRecorded = false;
+  state.operationHintVisible = false;
   addHistory(`切换路线：${track === 'word' ? 'Word' : 'PPT'}`);
   updateTimer();
   persistProgress();
@@ -1635,6 +1849,7 @@ function selectLevel(levelId) {
   state.commandSearchQuery = '';
   state.commandSearchIndex = 0;
   state.commandSearchQueryRecorded = false;
+  state.operationHintVisible = false;
   addHistory(`进入：${level.title}`);
   updateTimer();
   persistProgress();
@@ -1665,8 +1880,17 @@ function toggleAction(toolId) {
   const actionType = classifyAction(level, toolId);
   const canPreview = visualEffectTools.has(toolId);
   const wasActive = active.has(toolId);
+  const selectedTarget = selectedEditableTarget(level);
+  const canApplyToSelection = canPreview && selectedTarget && editableFormatTools.has(toolId);
+  const targetResult = canApplyToSelection ? toggleTargetFormat(level, selectedTarget.id, toolId) : null;
 
-  if (canPreview && wasActive) {
+  if (canPreview && canApplyToSelection) {
+    if (targetResult.applied || anyTargetUsesFormat(level, toolId)) {
+      active.add(toolId);
+    } else if (wasActive) {
+      active.delete(toolId);
+    }
+  } else if (canPreview && wasActive) {
     active.delete(toolId);
   } else if (canPreview) {
     active.add(toolId);
@@ -1677,7 +1901,11 @@ function toggleAction(toolId) {
   recordAttempt(session, toolId, actionType, canPreview && wasActive);
   evaluateFailureCombos(level, session, active);
   evaluateChallenge(session);
-  addHistory(historyLabel(actionType, tool.label, canPreview && wasActive));
+  addHistory(
+    canApplyToSelection
+      ? `${selectedTarget.label}：${targetResult.cleared ? '清除局部格式' : `${targetResult.applied ? '应用' : '移除'}${tool.label}`}`
+      : historyLabel(actionType, tool.label, canPreview && wasActive),
+  );
   updateCompletion(level);
   updateTimer();
   persistProgress();
@@ -1699,6 +1927,7 @@ function undoLastVisualAction(level) {
   }
 
   active.delete(last.toolId);
+  if (editableFormatTools.has(last.toolId)) removeTargetFormatEverywhere(level, last.toolId);
   session.active = [...active];
   session.score = Math.max(0, session.score - 1);
   recordAttempt(session, last.toolId, 'revert', true);
@@ -1744,6 +1973,7 @@ function resetCurrentLevel() {
   const level = currentLevel();
   state.sessions[level.id] = createLevelSession();
   state.completed.delete(level.id);
+  state.operationHintVisible = false;
   addHistory(`重置：${level.title}`);
   updateTimer();
   persistProgress();
@@ -1785,6 +2015,7 @@ function goNextLevel() {
 
   state.levelId = next.id;
   chooseRibbonTabForLevel(next);
+  state.operationHintVisible = false;
   addHistory(`进入：${next.title}`);
   updateTimer();
   persistProgress();
@@ -1816,6 +2047,126 @@ function activeActions(level = currentLevel()) {
   return new Set(levelSession(level).active);
 }
 
+function editableTargets(level = currentLevel()) {
+  if (level.track === 'word') {
+    return [
+      { id: 'word-title', label: '文档主标题', kind: '标题' },
+      { id: 'word-heading', label: '章节标题', kind: '标题' },
+      { id: 'word-body-1', label: '正文段落 1', kind: '正文' },
+      { id: 'word-keyword', label: '关键词“核心结论”', kind: '词语' },
+      { id: 'word-body-2', label: '正文段落 2', kind: '正文' },
+      { id: 'word-summary', label: '结论句', kind: '正文' },
+    ];
+  }
+
+  return [
+    { id: 'ppt-title', label: '幻灯片标题', kind: '标题' },
+    { id: 'ppt-title-keyword', label: '标题关键词“结论”', kind: '词语' },
+    { id: 'ppt-bullet-1', label: '要点 1', kind: '正文' },
+    { id: 'ppt-bullet-2', label: '要点 2', kind: '正文' },
+    { id: 'ppt-bullet-3', label: '要点 3', kind: '正文' },
+    { id: 'ppt-note', label: '演讲备注', kind: '正文' },
+  ];
+}
+
+function editTargetById(level, targetId) {
+  return editableTargets(level).find((target) => target.id === targetId) || null;
+}
+
+function selectedEditableTarget(level = currentLevel()) {
+  const session = levelSession(level);
+  return editTargetById(level, session.selectedTargetId) || editableTargets(level)[0] || null;
+}
+
+function selectEditTarget(targetId, event) {
+  const level = currentLevel();
+  const target = editTargetById(level, targetId);
+  if (!target) return;
+
+  const session = levelSession(level);
+  session.selectedTargetId = target.id;
+  state.miniToolbarVisible = true;
+  state.contextMenuVisible = false;
+  state.openMenuTool = null;
+  state.qatMenuVisible = false;
+  state.ribbonDisplayMenuVisible = false;
+
+  const rect = dom.workspace.getBoundingClientRect();
+  state.miniToolbarPoint = {
+    x: Math.max(12, event.clientX - rect.left - 110),
+    y: Math.max(12, event.clientY - rect.top - 70),
+  };
+
+  addHistory(`选中：${target.label}`);
+  persistProgress();
+  render();
+}
+
+function toggleTargetFormat(level, targetId, toolId) {
+  const session = levelSession(level);
+  session.targetFormats = sanitizeTargetFormats(session.targetFormats);
+  const formats = new Set(session.targetFormats[targetId] || []);
+
+  if (toolId === 'clearFormat') {
+    session.targetFormats[targetId] = [];
+    return { applied: true, cleared: true };
+  }
+
+  if (formats.has(toolId)) {
+    formats.delete(toolId);
+    session.targetFormats[targetId] = [...formats];
+    return { applied: false, cleared: false };
+  }
+
+  formats.add(toolId);
+  session.targetFormats[targetId] = [...formats];
+  return { applied: true, cleared: false };
+}
+
+function anyTargetUsesFormat(level, toolId) {
+  const formats = levelSession(level).targetFormats || {};
+  return Object.values(formats).some((targetFormats) => Array.isArray(targetFormats) && targetFormats.includes(toolId));
+}
+
+function removeTargetFormatEverywhere(level, toolId) {
+  const session = levelSession(level);
+  session.targetFormats = sanitizeTargetFormats(session.targetFormats);
+  Object.keys(session.targetFormats).forEach((targetId) => {
+    session.targetFormats[targetId] = session.targetFormats[targetId].filter((item) => item !== toolId);
+  });
+}
+
+function editableTargetClasses(level, targetId, baseClass = '') {
+  const selected = selectedEditableTarget(level);
+  return [
+    baseClass,
+    'editable-target',
+    selected?.id === targetId ? 'is-selected' : '',
+    ...targetFormatClasses(level, targetId),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function targetFormatClasses(level, targetId) {
+  const session = levelSession(level);
+  const formats = new Set(session.targetFormats?.[targetId] || []);
+  const selected = selectedEditableTarget(level);
+  if (selected?.id === targetId && state.previewToolId && editableFormatTools.has(state.previewToolId)) {
+    formats.add(state.previewToolId);
+  }
+  return [...formats].map((toolId) => `has-local-${toolId}`);
+}
+
+function editTargetAttrs(targetId, label) {
+  return `data-edit-target="${targetId}" tabindex="0" role="button" title="选择${escapeHtml(label)}" aria-label="选择${escapeHtml(label)}后应用格式"`;
+}
+
+function selectionStatusLabel(level = currentLevel()) {
+  const target = selectedEditableTarget(level);
+  return target ? `选中：${target.label}` : '单击标题或正文后修改格式';
+}
+
 function createLevelSession(active = []) {
   return {
     active,
@@ -1838,6 +2189,8 @@ function createLevelSession(active = []) {
     wrongStreak: 0,
     expertPenalty: 0,
     comboFailure: '',
+    selectedTargetId: '',
+    targetFormats: {},
     challenge: {
       enabled: false,
       startedAt: null,
@@ -1881,6 +2234,8 @@ function levelSession(level = currentLevel()) {
   saved.wrongStreak = Number.isFinite(saved.wrongStreak) ? saved.wrongStreak : 0;
   saved.expertPenalty = Number.isFinite(saved.expertPenalty) ? saved.expertPenalty : 0;
   saved.comboFailure = saved.comboFailure || '';
+  saved.selectedTargetId = typeof saved.selectedTargetId === 'string' ? saved.selectedTargetId : '';
+  saved.targetFormats = sanitizeTargetFormats(saved.targetFormats);
   saved.challenge =
     saved.challenge && typeof saved.challenge === 'object'
       ? {
@@ -2186,6 +2541,8 @@ function render() {
 
   resetOptionKindRegistry();
   ensureRibbonTab(level);
+  if (state.operationHintVisible) focusNextRequiredTool();
+  applyLayoutChrome();
   renderTrackTabs();
   renderProgress();
   renderLevels();
@@ -2196,6 +2553,22 @@ function render() {
 
   dom.trackLabel.textContent = level.track === 'word' ? 'Word 路线' : 'PPT 路线';
   dom.levelTitle.textContent = `${level.order}. ${level.title}`;
+}
+
+function applyLayoutChrome() {
+  dom.app.classList.toggle('is-sidebar-collapsed', state.sidebarCollapsed);
+  dom.app.classList.toggle('is-workspace-fullscreen', state.workspaceFullscreen);
+  dom.app.classList.toggle('is-operation-hinting', state.operationHintVisible);
+  dom.sidebarToggle.setAttribute('aria-pressed', String(state.sidebarCollapsed));
+  dom.sidebarToggle.title = state.sidebarCollapsed ? '展开课程侧边栏' : '收起课程侧边栏';
+  dom.sidebarToggle.setAttribute('aria-label', state.sidebarCollapsed ? '展开课程侧边栏' : '收起课程侧边栏');
+  dom.missionWindowToggle.setAttribute('aria-pressed', String(state.missionWindowVisible));
+  dom.missionWindowToggle.title = state.missionWindowVisible ? '关闭任务浮窗' : '打开任务浮窗';
+  dom.missionWindowToggle.setAttribute('aria-label', state.missionWindowVisible ? '关闭任务浮窗' : '打开任务浮窗');
+  dom.operationHintToggle.setAttribute('aria-pressed', String(state.operationHintVisible));
+  dom.operationHintToggle.title = state.operationHintVisible ? '关闭操作提示' : '显示操作提示';
+  dom.operationHintToggle.setAttribute('aria-label', state.operationHintVisible ? '关闭操作提示' : '显示操作提示');
+  dom.workspaceFullscreen.setAttribute('aria-pressed', String(state.workspaceFullscreen));
 }
 
 function renderTrackTabs() {
@@ -2526,6 +2899,25 @@ function renderToolbar(level, active) {
       ${renderScreenTip(level, 'toolbar')}
     </div>
   `;
+  markOperationHint(level, active);
+}
+
+function markOperationHint(level, active) {
+  if (!state.operationHintVisible) return;
+  if (challengeJudgmentHidden(level)) return;
+  const next = nextRequiredTool(level, active);
+  if (!next) return;
+  const matches = [...dom.toolbar.querySelectorAll(`[data-tool-id="${next.toolId}"]`)];
+  matches.forEach((element) => {
+    element.classList.add('is-operation-hint');
+    element.setAttribute('data-operation-hint', 'true');
+  });
+
+  const tab = dom.toolbar.querySelector(`[data-ribbon-tab="${next.location.tabId}"]`);
+  if (tab) {
+    tab.classList.add('is-operation-hint-tab');
+    tab.setAttribute('data-operation-hint', 'true');
+  }
 }
 
 function renderScreenTip(level, scope = 'toolbar') {
@@ -4098,8 +4490,18 @@ function renderWorkspace(level, active) {
       ${renderContextMenu(level)}
       ${renderRibbonDialog(level)}
       ${preview}
+      ${renderFullscreenExit()}
       ${taskPaneVisible ? renderTaskPane(level, active) : ''}
     </div>
+  `;
+}
+
+function renderFullscreenExit() {
+  if (!state.workspaceFullscreen) return '';
+  return `
+    <button class="fullscreen-exit-button" type="button" data-workspace-fullscreen-close aria-label="退出全屏操作">
+      退出全屏
+    </button>
   `;
 }
 
@@ -4551,9 +4953,11 @@ function pptEditorShell(classNames, active, selectionClass) {
 }
 
 function officeStatusBar(track, active) {
+  const selectionLabel = escapeHtml(selectionStatusLabel());
   const wordStatus = `
     <span>第 1 页，共 1 页</span>
     <span>${active.size} 个活动效果</span>
+    <span>${selectionLabel}</span>
     <span>中文(中国)</span>
     <button type="button" data-tool-id="review">可访问性：良好</button>
     <button type="button" data-tool-id="comments">批注</button>
@@ -4567,6 +4971,7 @@ function officeStatusBar(track, active) {
   const pptStatus = `
     <span>幻灯片 1 / 4</span>
     <span>${active.size} 个活动效果</span>
+    <span>${selectionLabel}</span>
     <button type="button" data-tool-id="notes">备注</button>
     <button type="button" data-tool-id="comments">批注</button>
     <span class="status-view-buttons">
@@ -4689,6 +5094,7 @@ function renderMiniToolbar(level, active) {
           .join('')}
       </div>
       <div class="mini-toolbar-fonts">
+        <span>${escapeHtml(selectionStatusLabel(level))}</span>
         <span>微软雅黑</span>
         <span>11</span>
       </div>
@@ -4697,23 +5103,24 @@ function renderMiniToolbar(level, active) {
 }
 
 function wordPreview(classNames) {
+  const level = currentLevel();
   return `
     <article class="doc-page ${classNames}" aria-label="Word 文档预览">
-      <h2 class="doc-title">季度学习计划复盘</h2>
+      <h2 class="${editableTargetClasses(level, 'word-title', 'doc-title')}" ${editTargetAttrs('word-title', '文档主标题')}>季度学习计划复盘</h2>
       <div class="doc-toc">
         目录<br />
         1. 学习目标 ................................ 1<br />
         2. 执行过程 ................................ 2<br />
         3. 后续动作 ................................ 4
       </div>
-      <h3 class="doc-heading">一、学习目标</h3>
-      <p class="doc-paragraph">
+      <h3 class="${editableTargetClasses(level, 'word-heading', 'doc-heading')}" ${editTargetAttrs('word-heading', '章节标题')}>一、学习目标</h3>
+      <p class="${editableTargetClasses(level, 'word-body-1', 'doc-paragraph')}" ${editTargetAttrs('word-body-1', '正文段落 1')}>
         这份文档需要从散乱记录变成可交付报告。当前重点是让读者快速看到
-        <span class="doc-keyword">核心结论</span>，并知道每个部分的层级关系。
+        <span class="${editableTargetClasses(level, 'word-keyword', 'doc-keyword')}" ${editTargetAttrs('word-keyword', '关键词核心结论')}>核心结论</span>，并知道每个部分的层级关系。
       </p>
       <figure class="doc-figure">流程示意图</figure>
       <figcaption class="doc-caption">图 1：学习任务从收集、整理到交付的流程</figcaption>
-      <p class="doc-paragraph">
+      <p class="${editableTargetClasses(level, 'word-body-2', 'doc-paragraph')}" ${editTargetAttrs('word-body-2', '正文段落 2')}>
         操作按钮会实时改变这张页面。你可以像输入命令一样逐步应用标题、列表、图文和目录能力。
       </p>
       <ul class="doc-list">
@@ -4732,23 +5139,24 @@ function wordPreview(classNames) {
         <span class="doc-cell">待确认</span>
         <span class="doc-cell">更新页码</span>
       </div>
-      <p class="doc-summary">结论：把结构先做对，再处理视觉细节，文档会更稳定。</p>
+      <p class="${editableTargetClasses(level, 'word-summary', 'doc-summary')}" ${editTargetAttrs('word-summary', '结论句')}>结论：把结构先做对，再处理视觉细节，文档会更稳定。</p>
       <span class="doc-footer">第 1 页</span>
     </article>
   `;
 }
 
 function pptPreview(classNames) {
+  const level = currentLevel();
   return `
     <article class="slide-canvas ${classNames}" aria-label="PPT 幻灯片预览">
       <span class="slide-badge">统一母版</span>
       <span class="slide-footer">Office Quest · 2026</span>
       <div class="slide-copy">
-        <h2>让观众先看到结论</h2>
+        <h2 class="${editableTargetClasses(level, 'ppt-title', 'slide-title')}" ${editTargetAttrs('ppt-title', '幻灯片标题')}>让观众先看到<span class="${editableTargetClasses(level, 'ppt-title-keyword', 'slide-keyword')}" ${editTargetAttrs('ppt-title-keyword', '标题关键词结论')}>结论</span></h2>
         <ul class="slide-bullets">
-          <li>先给观点，再给支撑</li>
-          <li>每页只处理一个问题</li>
-          <li>视觉重点服务讲述节奏</li>
+          <li class="${editableTargetClasses(level, 'ppt-bullet-1')}" ${editTargetAttrs('ppt-bullet-1', '要点 1')}>先给观点，再给支撑</li>
+          <li class="${editableTargetClasses(level, 'ppt-bullet-2')}" ${editTargetAttrs('ppt-bullet-2', '要点 2')}>每页只处理一个问题</li>
+          <li class="${editableTargetClasses(level, 'ppt-bullet-3')}" ${editTargetAttrs('ppt-bullet-3', '要点 3')}>视觉重点服务讲述节奏</li>
         </ul>
       </div>
       <div class="slide-visual">
@@ -4759,7 +5167,7 @@ function pptPreview(classNames) {
           <span class="bar"></span>
         </div>
       </div>
-      <span class="slide-note">备注：开场先说明本页结论</span>
+      <span class="${editableTargetClasses(level, 'ppt-note', 'slide-note')}" ${editTargetAttrs('ppt-note', '演讲备注')}>备注：开场先说明本页结论</span>
       <span class="slide-source">来源：练习数据</span>
       <span class="slide-animation">按节奏进入</span>
     </article>
@@ -4774,10 +5182,26 @@ function renderInspector(level, active) {
 
   dom.missionTitle.textContent = level.goal;
   dom.missionDesc.textContent = level.mission;
+  dom.missionHint.textContent = operationHintText(level, active, session);
   dom.checkCount.textContent = `${doneCount} / ${level.required.length}`;
   dom.scoreStrip.innerHTML = renderScoreStrip(session, challengeHidden);
   renderChallengeStatus(level, session, complete);
-  dom.checkList.innerHTML = level.required
+  dom.checkList.innerHTML = renderCheckItems(level, active, session);
+
+  dom.statusPill.textContent = complete ? '已完成' : '进行中';
+  dom.statusPill.classList.toggle('is-complete', complete);
+  dom.feedbackText.textContent = state.previewToolId
+    ? `实时预览：${state.previewLabel || tools[state.previewToolId].label}。类型：${judgmentLabel(state.previewKind, challengeHidden)}。当前只是悬停预览，单击菜单项后才会计入本关操作和评分。`
+    : complete
+    ? `完成。本关得分 ${session.score}，评级 ${starRating(session.score)}。可以进入下一关，或者重置后挑战更高分。`
+    : session.comboFailure
+      ? `组合风险：${challengeHidden ? '已触发，请撤销或重置后重新判断。' : session.comboFailure}`
+      : nextHint(level, active, session);
+  renderFloatingMission(level, active, session, complete);
+}
+
+function renderCheckItems(level, active, session = levelSession(level)) {
+  return level.required
     .map(([toolId, label], index) => {
       const done = active.has(toolId);
       const hiddenByChallenge = session.challenge.enabled && !done && !session.challenge.failed;
@@ -4795,16 +5219,58 @@ function renderInspector(level, active) {
       `;
     })
     .join('');
+}
 
-  dom.statusPill.textContent = complete ? '已完成' : '进行中';
-  dom.statusPill.classList.toggle('is-complete', complete);
-  dom.feedbackText.textContent = state.previewToolId
-    ? `实时预览：${state.previewLabel || tools[state.previewToolId].label}。类型：${judgmentLabel(state.previewKind, challengeHidden)}。当前只是悬停预览，单击菜单项后才会计入本关操作和评分。`
-    : complete
-    ? `完成。本关得分 ${session.score}，评级 ${starRating(session.score)}。可以进入下一关，或者重置后挑战更高分。`
-    : session.comboFailure
-      ? `组合风险：${challengeHidden ? '已触发，请撤销或重置后重新判断。' : session.comboFailure}`
-      : nextHint(level, active, session);
+function renderFloatingMission(level, active, session = levelSession(level), complete = false) {
+  if (!dom.floatingMission) return;
+  if (!state.missionWindowVisible) {
+    dom.floatingMission.hidden = true;
+    return;
+  }
+
+  state.missionWindowPoint = clampMissionWindowPoint(state.missionWindowPoint.x, state.missionWindowPoint.y);
+  dom.floatingMission.hidden = false;
+  dom.floatingMission.style.left = `${state.missionWindowPoint.x}px`;
+  dom.floatingMission.style.top = `${state.missionWindowPoint.y}px`;
+  dom.floatingMission.innerHTML = `
+    <header class="floating-mission-header" data-floating-mission-handle>
+      <div>
+        <span>${level.track === 'word' ? 'Word 任务' : 'PPT 任务'}</span>
+        <strong>${level.order}. ${escapeHtml(level.title)}</strong>
+      </div>
+      <button type="button" data-floating-mission-close aria-label="关闭任务浮窗">×</button>
+    </header>
+    <div class="floating-mission-body">
+      <p class="eyebrow">当前目标</p>
+      <h2>${escapeHtml(level.goal)}</h2>
+      <p>${escapeHtml(level.mission)}</p>
+      <p class="mission-hint">${escapeHtml(operationHintText(level, active, session))}</p>
+      <div class="floating-mission-score">
+        <span>${complete ? '已完成' : '进行中'}</span>
+        <span>分数 ${session.score}</span>
+        <span>${starRating(session.score)}</span>
+      </div>
+      <ul class="check-list">${renderCheckItems(level, active, session)}</ul>
+    </div>
+  `;
+}
+
+function operationHintText(level, active, session = levelSession(level)) {
+  const next = nextRequiredTool(level, active);
+  const target = selectedEditableTarget(level);
+  if (!next) return '本关目标已经完成。你可以进入下一关，或重置后重新练习完整流程。';
+  if (challengeJudgmentHidden(level)) {
+    return '挑战模式会隐藏具体答案。先观察成品目标，再谨慎选择功能区命令；错误组合可能导致挑战失败。';
+  }
+
+  const targetText = target ? `当前选中的是“${target.label}”。` : '可以先单击中间页面里的标题、正文或关键词。';
+  const commandPath = `${next.location.tab} > ${next.location.group} > ${tools[next.toolId].label}`;
+  if (state.operationHintVisible) {
+    return `${targetText} 下一步要完成“${next.label}”，已在功能区高亮：${commandPath}。`;
+  }
+
+  const noiseText = session.mistakes + session.distractors >= 2 ? '如果已经试错较多，建议先按提示按钮高亮正确入口。' : '需要更明确的位置时，点顶部“?”按钮高亮下一步命令。';
+  return `${targetText} 下一步要完成“${next.label}”，入口通常在 ${commandPath}。${noiseText}`;
 }
 
 function renderScoreStrip(session, challengeHidden) {
@@ -4931,12 +5397,12 @@ function toolLocation(track, toolId) {
   for (const tab of ribbonTabs[track]) {
     for (const group of tab.groups) {
       if (group.tools.includes(toolId)) {
-        return { tab: tab.label, group: group.label };
+        return { tab: tab.label, tabId: tab.id, group: group.label };
       }
     }
   }
 
-  return { tab: '开始', group: '常用命令' };
+  return { tab: '开始', tabId: 'home', group: '常用命令' };
 }
 
 function currentLevel() {

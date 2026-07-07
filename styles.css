@@ -61,6 +61,57 @@ button {
   min-height: 100vh;
 }
 
+.app-shell.is-sidebar-collapsed {
+  grid-template-columns: 0 minmax(0, 1fr) minmax(280px, 340px);
+}
+
+.app-shell.is-sidebar-collapsed .sidebar {
+  visibility: hidden;
+  overflow: hidden;
+  padding: 0;
+  border-width: 0;
+  pointer-events: none;
+}
+
+.app-shell.is-workspace-fullscreen {
+  display: block;
+  min-height: 100vh;
+}
+
+.app-shell.is-workspace-fullscreen .sidebar,
+.app-shell.is-workspace-fullscreen .inspector,
+.app-shell.is-workspace-fullscreen .stage-topbar,
+.app-shell.is-workspace-fullscreen .command-band {
+  display: none;
+}
+
+.app-shell.is-workspace-fullscreen .stage {
+  min-height: 100vh;
+  padding: 0;
+}
+
+.app-shell.is-workspace-fullscreen .workspace-band {
+  min-height: 100vh;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.app-shell.is-workspace-fullscreen .canvas-wrap {
+  min-height: calc(100vh - 160px);
+  padding: 12px;
+}
+
+.app-shell.is-workspace-fullscreen .office-work-area {
+  width: 100%;
+  max-width: none;
+}
+
+.app-shell.is-workspace-fullscreen .word-editor-shell,
+.app-shell.is-workspace-fullscreen .ppt-editor-shell {
+  min-height: calc(100vh - 188px);
+}
+
 .sidebar,
 .inspector {
   background: rgba(255, 255, 255, 0.88);
@@ -83,6 +134,107 @@ button {
   gap: 18px;
   padding: 24px 20px;
   border-width: 0 0 0 1px;
+}
+
+.floating-mission {
+  position: fixed;
+  z-index: 60;
+  width: min(380px, calc(100vw - 24px));
+  max-height: min(560px, calc(100vh - 24px));
+  overflow: hidden;
+  border: 1px solid rgba(47, 117, 181, 0.35);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+  backdrop-filter: blur(18px);
+}
+
+.floating-mission[hidden] {
+  display: none;
+}
+
+.floating-mission-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  background: #f8fafc;
+  cursor: grab;
+  user-select: none;
+}
+
+.floating-mission-header:active {
+  cursor: grabbing;
+}
+
+.floating-mission-header div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.floating-mission-header span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.floating-mission-header strong {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.floating-mission-header button {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.floating-mission-body {
+  display: grid;
+  gap: 10px;
+  max-height: calc(min(560px, 100vh - 24px) - 54px);
+  overflow: auto;
+  padding: 14px;
+}
+
+.floating-mission-body h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.floating-mission-body p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.floating-mission-score {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.floating-mission-score span {
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: #eef2ea;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 900;
 }
 
 .brand-row {
@@ -310,6 +462,41 @@ h1 {
   font-size: 20px;
   font-weight: 900;
   box-shadow: 0 8px 18px rgba(35, 38, 43, 0.08);
+}
+
+.icon-command[aria-pressed="true"] {
+  border-color: var(--office-blue);
+  background: var(--ribbon-selected);
+  color: var(--office-blue);
+}
+
+.app-shell.is-operation-hinting [data-operation-hint="true"] {
+  position: relative;
+  outline: 2px solid #f59e0b;
+  outline-offset: 3px;
+  background: #fff7d6 !important;
+  box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.18);
+}
+
+.app-shell.is-operation-hinting .ribbon-tab-button.is-operation-hint-tab {
+  color: #8a4b00;
+  font-weight: 900;
+}
+
+.app-shell.is-operation-hinting [data-operation-hint="true"]::after {
+  position: absolute;
+  z-index: 4;
+  right: -6px;
+  top: -8px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #111827;
+  content: "提示";
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .workspace-band {
@@ -3580,6 +3767,27 @@ h1 {
   max-width: none;
 }
 
+.fullscreen-exit-button {
+  position: fixed;
+  z-index: 55;
+  right: 18px;
+  top: 18px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(15, 23, 42, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1f2937;
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18);
+}
+
+.fullscreen-exit-button:hover {
+  border-color: var(--office-blue);
+  color: var(--office-blue);
+}
+
 .menu-preview-badge {
   position: absolute;
   z-index: 5;
@@ -4380,7 +4588,7 @@ h1 {
 
 .mini-toolbar-fonts {
   display: grid;
-  grid-template-columns: 70px 34px;
+  grid-template-columns: minmax(116px, 170px) 70px 34px;
   gap: 3px;
 }
 
@@ -4389,11 +4597,14 @@ h1 {
   align-items: center;
   height: 24px;
   padding: 0 6px;
+  overflow: hidden;
   border: 1px solid #c7ced8;
   background: #ffffff;
   color: #334155;
   font-size: 11px;
   font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .doc-page,
@@ -4403,6 +4614,123 @@ h1 {
   background: var(--paper);
   border: 1px solid #d7d2c8;
   box-shadow: 0 24px 50px rgba(35, 38, 43, 0.18);
+}
+
+.editable-target {
+  position: relative;
+  border-radius: 3px;
+  outline: 1px solid transparent;
+  outline-offset: 3px;
+  transition:
+    background-color 160ms ease,
+    outline-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.editable-target:hover {
+  background: rgba(47, 117, 181, 0.06);
+  outline-color: rgba(47, 117, 181, 0.32);
+}
+
+.editable-target.is-selected {
+  background: rgba(219, 238, 255, 0.46);
+  outline: 2px solid var(--office-blue);
+  box-shadow: 0 0 0 4px rgba(24, 90, 189, 0.08);
+}
+
+.slide-canvas .editable-target.is-selected {
+  background: rgba(249, 204, 157, 0.34);
+  outline-color: var(--office-ppt);
+  box-shadow: 0 0 0 4px rgba(183, 71, 42, 0.1);
+}
+
+.editable-target.has-local-title {
+  color: var(--word);
+  border-bottom: 3px solid rgba(47, 117, 181, 0.25);
+  padding-bottom: 8px;
+}
+
+.editable-target.has-local-heading {
+  color: var(--green);
+  font-weight: 900;
+}
+
+.editable-target.has-local-bold,
+.editable-target.has-local-emphasis {
+  font-weight: 900;
+}
+
+.editable-target.has-local-italic {
+  font-style: italic;
+}
+
+.editable-target.has-local-underline {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+.editable-target.has-local-strikethrough {
+  text-decoration: line-through;
+}
+
+.editable-target.has-local-fontColor {
+  color: var(--office-blue);
+}
+
+.slide-canvas .editable-target.has-local-fontColor {
+  color: var(--office-ppt);
+}
+
+.editable-target.has-local-highlightColor {
+  background: rgba(244, 189, 80, 0.38);
+  color: #4a3710;
+}
+
+.editable-target.has-local-spacing {
+  margin-bottom: 22px;
+}
+
+.editable-target.has-local-lineSpacing {
+  line-height: 2.05;
+}
+
+.editable-target.has-local-indent {
+  padding-left: 22px;
+}
+
+.editable-target.has-local-align,
+.editable-target.has-local-alignLeft {
+  text-align: left;
+}
+
+.editable-target.has-local-alignCenter {
+  text-align: center;
+}
+
+.editable-target.has-local-alignRight {
+  text-align: right;
+}
+
+.doc-paragraph.has-local-bullets,
+.doc-paragraph.has-local-numbers,
+.slide-bullets li.has-local-bullets,
+.slide-bullets li.has-local-numbers {
+  display: list-item;
+  margin-left: 1.4em;
+}
+
+.doc-paragraph.has-local-numbers,
+.slide-bullets li.has-local-numbers {
+  list-style: decimal;
+}
+
+.editable-target.has-local-clearFormat:not(.is-selected) {
+  border: 0;
+  background: transparent;
+  color: #565b63;
+  font-style: normal;
+  font-weight: 400;
+  text-decoration: none;
 }
 
 .doc-page {
@@ -5066,6 +5394,19 @@ h1 {
   line-height: 1.6;
 }
 
+.mission-panel .mission-hint,
+.floating-mission-body .mission-hint {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(47, 117, 181, 0.2);
+  border-radius: 8px;
+  background: rgba(47, 117, 181, 0.08);
+  color: #245783;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.55;
+}
+
 .score-strip {
   display: flex;
   flex-wrap: wrap;
@@ -5255,6 +5596,10 @@ h1 {
 @media (max-width: 840px) {
   .app-shell {
     display: block;
+  }
+
+  .app-shell.is-sidebar-collapsed .sidebar {
+    display: none;
   }
 
   .sidebar,

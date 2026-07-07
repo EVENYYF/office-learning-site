@@ -45,6 +45,18 @@
             <h2 id="levelTitle">加载中</h2>
           </div>
           <div class="stage-actions">
+            <button class="icon-command" type="button" id="sidebarToggle" title="收起课程侧边栏" aria-label="收起课程侧边栏">
+              <span aria-hidden="true">☰</span>
+            </button>
+            <button class="icon-command" type="button" id="missionWindowToggle" title="打开任务浮窗" aria-label="打开任务浮窗">
+              <span aria-hidden="true">▣</span>
+            </button>
+            <button class="icon-command" type="button" id="operationHintToggle" title="显示操作提示" aria-label="显示操作提示">
+              <span aria-hidden="true">?</span>
+            </button>
+            <button class="icon-command" type="button" id="workspaceFullscreen" title="全屏操作编辑区" aria-label="全屏操作编辑区">
+              <span aria-hidden="true">⛶</span>
+            </button>
             <button class="icon-command" type="button" id="resetLevel" title="重置当前关卡" aria-label="重置当前关卡">
               <span aria-hidden="true">↺</span>
             </button>
@@ -74,6 +86,7 @@
           <p class="eyebrow">当前目标</p>
           <h2 id="missionTitle">加载中</h2>
           <p id="missionDesc"></p>
+          <p class="mission-hint" id="missionHint"></p>
         </section>
 
         <section class="check-panel">
@@ -97,6 +110,8 @@
           <p id="feedbackText"></p>
         </section>
       </aside>
+
+      <section class="floating-mission" id="floatingMission" aria-label="可拖拽任务目标窗口" hidden></section>
     </div>
 
     <script src="./app.js" defer></script>
